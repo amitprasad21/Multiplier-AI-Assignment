@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      # Bind-mount the processed data directory into the container
+      # This allows the API to read freshly generated CSVs without a rebuild
+      - ./data/processed:/app/data/processed
+    environment:
+      - PYTHONUNBUFFERED=1

@@ -7,10 +7,9 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description='Clean raw data files.')
 parser.add_argument('--raw-dir', type=str, default='data/raw', help='Directory containing raw CSVs')
 parser.add_argument('--proc-dir', type=str, default='data/processed', help='Directory for processed CSVs')
-args = parser.parse_args()
 
-RAW_DIR = Path(__file__).parent.parent / args.raw_dir
-PROC_DIR = Path(__file__).parent.parent / args.proc_dir
+RAW_DIR = Path(__file__).parent.parent / 'data' / 'raw'
+PROC_DIR = Path(__file__).parent.parent / 'data' / 'processed'
 
 def load_csv(filepath):
     try:
@@ -100,6 +99,9 @@ def clean_orders():
     print(f"Nulls after: {final_nulls}\n")
 
 if __name__ == '__main__':
+    args, _ = parser.parse_known_args()
+    RAW_DIR = Path(__file__).parent.parent / args.raw_dir
+    PROC_DIR = Path(__file__).parent.parent / args.proc_dir
     PROC_DIR.mkdir(parents=True, exist_ok=True)
     clean_customers()
     clean_orders()

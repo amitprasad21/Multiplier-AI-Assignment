@@ -6,10 +6,9 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description='Analyze cleaned data.')
 parser.add_argument('--raw-dir', type=str, default='data/raw', help='Directory containing raw CSVs')
 parser.add_argument('--proc-dir', type=str, default='data/processed', help='Directory for processed CSVs')
-args = parser.parse_args()
 
-RAW_DIR = Path(__file__).parent.parent / args.raw_dir
-PROC_DIR = Path(__file__).parent.parent / args.proc_dir
+RAW_DIR = Path(__file__).parent.parent / 'data' / 'raw'
+PROC_DIR = Path(__file__).parent.parent / 'data' / 'processed'
 
 def load_csv(filepath):
     try:
@@ -91,4 +90,7 @@ def analyze():
     print("Data merging and analysis complete. Output files saved to data/processed.")
 
 if __name__ == '__main__':
+    args, _ = parser.parse_known_args()
+    RAW_DIR = Path(__file__).parent.parent / args.raw_dir
+    PROC_DIR = Path(__file__).parent.parent / args.proc_dir
     analyze()
