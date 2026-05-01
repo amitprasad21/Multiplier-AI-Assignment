@@ -39,7 +39,7 @@ async function fetchRegions() {
             card.className = 'card';
             card.innerHTML = `
                 <h3>${region.region} Region</h3>
-                <p>$${parseFloat(region.total_revenue).toLocaleString()}</p>
+                <p>₹${parseFloat(region.total_revenue).toLocaleString()}</p>
                 <small>${region.number_of_customers} Customers</small>
             `;
             container.appendChild(card);
@@ -72,7 +72,7 @@ function updateRevenueChart() {
         type: 'line',
         data: {
             labels: labels,
-            datasets: [{ label: 'Revenue ($)', data: values, borderColor: '#1976d2', fill: false, tension: 0.1 }]
+            datasets: [{ label: 'Revenue (₹)', data: values, borderColor: '#1976d2', fill: false, tension: 0.1 }]
         },
         options: { responsive: true, maintainAspectRatio: false }
     });
@@ -123,7 +123,7 @@ function renderCustomers(data) {
         tr.innerHTML = `
             <td><strong>${c.name || 'Unknown'}</strong><br><small>${c.customer_id}</small></td>
             <td>${c.region || 'Unknown'}</td>
-            <td>$${parseFloat(c.total_spend || 0).toLocaleString()}</td>
+            <td>₹${parseFloat(c.total_spend || 0).toLocaleString()}</td>
             <td>${churnStatus}</td>
         `;
         tbody.appendChild(tr);
