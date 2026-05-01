@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- Chart.js via CDN for simple integration -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Business Dashboard</h1>
+            <div id="health-status" class="status-indicator">Connecting to API...</div>
+        </header>
+
+        <main>
+            <!-- Top Summary Cards -->
+            <section class="summary-cards">
+                <div class="card">
+                    <h3>At Risk (Churned Customers)</h3>
+                    <p id="churn-count">--</p>
+                </div>
+            </section>
+
+            <!-- Revenue Chart Section -->
+            <section class="chart-section card">
+                <h2>Monthly Revenue</h2>
+                <div class="chart-container">
+                    <canvas id="revenueChart"></canvas>
+                </div>
+            </section>
+
+            <!-- Top Customers Table Section -->
+            <section class="table-section card">
+                <h2>Top 5 Customers</h2>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Customer ID</th>
+                                <th>Name</th>
+                                <th>Total Spent</th>
+                            </tr>
+                        </thead>
+                        <tbody id="customers-table-body">
+                            <!-- Rows injected by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
