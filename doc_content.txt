@@ -1,0 +1,123 @@
+TECHNICAL ROUND ASSIGNMENT
+Data Analyst · Data Engineering · Fullstack Development
+Language: Python  |  Time Limit: 4 Hours  |  Difficulty: Intermediate–Advanced
+📋  Assignment Overview
+This assignment evaluates your ability to work end-to-end across a real-world data pipeline: ingesting raw data, cleaning and transforming it with Python, merging multiple datasets, performing analysis, and surfacing the results via a fullstack web application. You will build a self-contained solution that demonstrates both strong data engineering fundamentals and practical web development skills.
+
+📂  Dataset Description
+You will work with three provided CSV datasets (simulate or generate them if not pre-supplied):
+
+
+Part 1 — Data Cleaning  (30 points)
+Write a Python script clean_data.py that performs the following operations on the raw CSVs. Use pandas as your primary library.
+1.1  customers.csv Cleaning
+Remove duplicate rows based on customer_id, keeping the most recent signup_date.
+Standardize email addresses to lowercase; flag rows where email is missing or malformed (no '@' or no '.') by setting a new column is_valid_email = False.
+Parse signup_date into a consistent datetime format (YYYY-MM-DD); replace unparseable values with NaT and log a warning.
+Strip leading/trailing whitespace from name and region columns.
+Fill missing region with the string 'Unknown'.
+1.2  orders.csv Cleaning
+Parse order_date supporting at least three formats: YYYY-MM-DD, DD/MM/YYYY, and MM-DD-YYYY. Use a custom parser.
+Drop rows where both customer_id and order_id are null (unrecoverable rows).
+Fill missing amount with the median amount grouped by product.
+Normalize the status column to a controlled vocabulary: {'completed', 'pending', 'cancelled', 'refunded'}. Map obvious variants (e.g., 'done' → 'completed', 'canceled' → 'cancelled').
+Add a derived column order_year_month (format: YYYY-MM) from order_date.
+1.3  Output
+Save cleaned files as customers_clean.csv, orders_clean.csv.
+Print a cleaning report to stdout: rows before/after, null counts before/after per column, duplicate rows removed.
+
+Part 2 — Data Merging & Analysis  (30 points)
+Write a script analyze.py that merges the cleaned datasets and derives business insights.
+2.1  Merging
+Left-join orders_clean onto customers_clean on customer_id. Name the result orders_with_customers.
+Then left-join products.csv onto orders_with_customers on product (matching orders.product to products.product_name). Name the result full_data.
+After merging, report how many order rows have no matching customer and how many have no matching product.
+2.2  Analysis Tasks
+Monthly Revenue Trend: Compute total completed order revenue grouped by order_year_month. Output as monthly_revenue.csv.
+Top Customers: Identify the top 10 customers by total spend (completed orders only). Include customer name, region, and total_spend. Output as top_customers.csv.
+Category Performance: Group by product category, compute total revenue, average order value, and number of orders. Output as category_performance.csv.
+Regional Analysis: Group by region, compute number of customers, number of orders, total revenue, and average revenue per customer. Output as regional_analysis.csv.
+Churn Indicator: Flag customers who have had no completed orders in the past 90 days (relative to the latest date in the dataset) as churned = True. Add this flag to top_customers.csv.
+2.3  Code Quality Requirements
+All merges must be explicit (specify on= and how= arguments).
+No hardcoded file paths — use argparse or a config dict at the top of the script.
+Wrap data-loading in a function with error handling (FileNotFoundError, EmptyDataError).
+
+Part 3 — Fullstack Dashboard  (40 points)
+Build a lightweight fullstack web application that reads the CSV outputs from Part 2 and presents them as an interactive dashboard.
+3.1  Backend — Python (FastAPI or Flask)
+Create a REST API with the following endpoints:
+GET /api/revenue — returns monthly revenue data as JSON.
+GET /api/top-customers — returns the top 10 customers list.
+GET /api/categories — returns category performance data.
+GET /api/regions — returns regional analysis data.
+Each endpoint must read from the corresponding CSV output generated in Part 2.
+Add CORS headers so the frontend can call the API from a different port.
+Include basic error handling: return HTTP 404 with a message if the data file is not found.
+Add a /health endpoint that returns { "status": "ok" }.
+3.2  Frontend — React or Vanilla JS
+Create a single-page dashboard (index.html or App.jsx) with the following sections:
+Revenue Trend Chart — line chart of monthly revenue over time.
+Top Customers Table — sortable table showing name, region, total spend, and churn status.
+Category Breakdown — bar chart or pie chart of revenue by category.
+Region Summary — card-based or table view of region KPIs.
+Tech stack: React (with Recharts or Chart.js) or plain HTML + Fetch API + Chart.js. No mandatory UI framework — keep it clean and functional.
+Responsive design: the dashboard must be usable on a 1280px desktop and a 375px mobile screen.
+Show a loading state while data is being fetched and a user-friendly error state if an API call fails.
+3.3  Bonus (up to 10 extra points)
+Add a date-range filter on the Revenue Trend chart.
+Add a search box to the Top Customers table.
+Dockerize the backend (Dockerfile + docker-compose.yml) with a bind-mount for the CSV files.
+Write at least 3 pytest unit tests for data-cleaning functions.
+
+📁  Deliverables
+Submit a single ZIP archive named firstname_lastname_assignment.zip containing:
+
+
+📊  Evaluation Rubric
+
+
+⚙️  Technical Requirements & Rules
+Python version: 3.9 or above.
+Allowed libraries: pandas, numpy, fastapi/flask, uvicorn, pydantic, requests, pytest. For frontend: React, Chart.js, Recharts, Axios, Tailwind CSS.
+No use of AI-generated code without understanding it — be prepared to explain every line in a follow-up interview.
+All data transformations must be done in Python (no Excel/spreadsheet manipulation).
+Scripts must be runnable end-to-end without manual intervention (clean_data.py → analyze.py → backend server).
+Do not hardcode absolute paths. Use pathlib.Path(__file__).parent for relative paths.
+Code must be PEP 8 compliant (use flake8 or black).
+
+💡  Quick-Start Hints
+Below are brief skeleton patterns — expand and adapt to your needs.
+Multi-format Date Parser
+def parse_date(val):
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%m-%d-%Y'):
+        try: return pd.to_datetime(val, format=fmt)
+        except: pass
+    return pd.NaT
+
+df['order_date'] = df['order_date'].apply(parse_date)
+
+FastAPI Endpoint Skeleton
+from fastapi import FastAPI, HTTPException
+import pandas as pd, pathlib
+
+app = FastAPI()
+DATA = pathlib.Path('data/processed')
+
+@app.get('/api/revenue')
+def get_revenue():
+    try:
+        df = pd.read_csv(DATA / 'monthly_revenue.csv')
+        return df.to_dict(orient='records')
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail='Data not found')
+
+📬  Submission Instructions
+Complete all three parts. Even a partial solution is better than nothing — submit what you have.
+Ensure your README describes how to install dependencies, generate data, run scripts, and start the server.
+Email your ZIP to the provided address with subject: [Technical Assignment] Your Full Name.
+Deadline: 72 hours from the time this document was shared with you.
+Late submissions will be accepted up to 24 hours after the deadline with a 10-point penalty.
+
+We evaluate process as much as output. Write clean, readable code and document your assumptions.
+Good luck! 🚀

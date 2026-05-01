@@ -1,111 +1,94 @@
-import csv
-import json
-import os
-from collections import defaultdict
-from datetime import datetime
+import pandas as pd
+import argparse
+from pathlib import Path
 
-def get_filepath(folder, filename):
-    """Utility to get absolute paths for our data files"""
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base_dir, 'data', folder, filename)
+# Config
+parser = argparse.ArgumentParser(description='Analyze cleaned data.')
+parser.add_argument('--raw-dir', type=str, default='data/raw', help='Directory containing raw CSVs')
+parser.add_argument('--proc-dir', type=str, default='data/processed', help='Directory for processed CSVs')
+args = parser.parse_args()
 
-def run_analysis():
-    # 1. Load Cleaned Data
-    with open(get_filepath('processed', 'customers_cleaned.csv'), 'r', encoding='utf-8') as f:
-        customers = {row['customer_id']: row for row in csv.DictReader(f)}
-        
-    with open(get_filepath('processed', 'products_cleaned.csv'), 'r', encoding='utf-8') as f:
-        products = {row['product_name']: row for row in csv.DictReader(f)}
-        
-    with open(get_filepath('processed', 'orders_cleaned.csv'), 'r', encoding='utf-8') as f:
-        orders = list(csv.DictReader(f))
-        
-    # 2. Initialize Metrics
-    monthly_revenue = defaultdict(float)
-    customer_spent = defaultdict(float)
-    category_perf = defaultdict(float)
-    regional_perf = defaultdict(float)
-    
-    # For churn detection
-    customer_last_order = {}
-    max_date = datetime(2020, 1, 1) # to find the newest order date across all orders
-    
-    # 3. Merge and Compute
-    for o in orders:
-        if o['status'] == 'cancelled' or o['status'] == 'unknown':
-            continue # We only want to analyze successful orders
-            
-        c_id = o['customer_id']
-        amount = float(o['amount'])
-        p_name = o['product']
-        o_date_str = o['order_date']
-        
-        # Monthly Revenue
-        if o_date_str:
-            month = o_date_str[:7] # Get 'YYYY-MM'
-            monthly_revenue[month] += amount
-            
-            # Track max date for churn logic
-            o_date = datetime.strptime(o_date_str, '%Y-%m-%d')
-            if o_date > max_date:
-                max_date = o_date
-                
-            # Track customer's most recent order
-            if c_id not in customer_last_order or o_date > customer_last_order[c_id]:
-                customer_last_order[c_id] = o_date
-                
-        # Top Customers
-        customer_spent[c_id] += amount
-        
-        # Category Performance
-        cat = products.get(p_name, {}).get('category', 'Unknown')
-        category_perf[cat] += amount
-        
-        # Regional Analysis
-        region = customers.get(c_id, {}).get('region', 'Unknown')
-        regional_perf[region] += amount
+RAW_DIR = Path(__file__).parent.parent / args.raw_dir
+PROC_DIR = Path(__file__).parent.parent / args.proc_dir
 
-    # 4. Final Processing & Sorting
+def load_csv(filepath):
+    try:
+        return pd.read_csv(filepath)
+    except FileNotFoundError:
+        print(f"Error: File not found at {filepath}")
+        raise
+    except pd.errors.EmptyDataError:
+        print(f"Error: File is empty at {filepath}")
+        raise
+
+def analyze():
+    customers = load_csv(PROC_DIR / 'customers_clean.csv')
+    orders = load_csv(PROC_DIR / 'orders_clean.csv')
+    products = load_csv(RAW_DIR / 'products.csv')
+
+    # 2.1 Merging
+    # Left-join orders_clean onto customers_clean on customer_id
+    orders_with_customers = pd.merge(orders, customers, on='customer_id', how='left', indicator='_merge_cust')
+    unmatched_customers = (orders_with_customers['_merge_cust'] == 'left_only').sum()
+    orders_with_customers = orders_with_customers.drop(columns=['_merge_cust'])
+
+    # match on product to product_name
+    full_data = pd.merge(orders_with_customers, products, left_on='product', right_on='product_name', how='left', indicator='_merge_prod')
+    unmatched_products = (full_data['_merge_prod'] == 'left_only').sum()
+    full_data = full_data.drop(columns=['_merge_prod'])
+
+    print(f"Order rows with no matching customer: {unmatched_customers}")
+    print(f"Order rows with no matching product: {unmatched_products}")
+
+    # 2.2 Analysis Tasks
+    completed_orders = full_data[full_data['status'] == 'completed'].copy()
     
-    # Sort monthly revenue chronologically
-    monthly_revenue = dict(sorted(monthly_revenue.items()))
+    # Monthly Revenue Trend
+    monthly_revenue = completed_orders.groupby('order_year_month')['amount'].sum().reset_index()
+    monthly_revenue.rename(columns={'amount': 'total_revenue'}, inplace=True)
+    # Filter out NaT year_month if any
+    monthly_revenue = monthly_revenue[monthly_revenue['order_year_month'] != 'NaT']
+    monthly_revenue.to_csv(PROC_DIR / 'monthly_revenue.csv', index=False)
+
+    # Top Customers
+    top_cust = completed_orders.groupby(['customer_id', 'name', 'region'])['amount'].sum().reset_index()
+    top_cust.rename(columns={'amount': 'total_spend'}, inplace=True)
+    top_cust = top_cust.sort_values('total_spend', ascending=False).head(10)
     
-    # Identify Top 5 Customers
-    top_customers = sorted(customer_spent.items(), key=lambda x: x[1], reverse=True)[:5]
-    top_customers_detailed = [
-        {
-            "customer_id": cid,
-            "name": customers.get(cid, {}).get('name', 'Unknown'),
-            "total_spent": round(spent, 2)
-        }
-        for cid, spent in top_customers
-    ]
+    # Churn Indicator
+    completed_orders['order_date'] = pd.to_datetime(completed_orders['order_date'])
+    latest_date = completed_orders['order_date'].max()
     
-    # Churn Detection: Find customers who haven't ordered in the last 180 days (relative to max_date)
-    churned_customers = []
-    for cid, last_order in customer_last_order.items():
-        days_since_order = (max_date - last_order).days
-        if days_since_order > 180:
-            churned_customers.append(cid)
-            
-    # Sort dictionaries by highest value
-    category_perf = {k: round(v, 2) for k, v in sorted(category_perf.items(), key=lambda x: x[1], reverse=True)}
-    regional_perf = {k: round(v, 2) for k, v in sorted(regional_perf.items(), key=lambda x: x[1], reverse=True)}
+    # Get latest order date per customer (only considering completed orders)
+    last_order_dates = completed_orders.groupby('customer_id')['order_date'].max().reset_index()
+    last_order_dates['days_since_last'] = (latest_date - last_order_dates['order_date']).dt.days
+    last_order_dates['churned'] = last_order_dates['days_since_last'] > 90
     
-    # 5. Save Outputs to JSON
-    analysis_results = {
-        "monthly_revenue": {k: round(v, 2) for k, v in monthly_revenue.items()},
-        "top_customers": top_customers_detailed,
-        "category_performance": category_perf,
-        "regional_analysis": regional_perf,
-        "churned_customers_count": len(churned_customers)
-    }
-    
-    out_path = get_filepath('processed', 'analysis.json')
-    with open(out_path, 'w', encoding='utf-8') as f:
-        json.dump(analysis_results, f, indent=4)
-        
+    top_customers_out = pd.merge(top_cust, last_order_dates[['customer_id', 'churned']], on='customer_id', how='left')
+    top_customers_out.to_csv(PROC_DIR / 'top_customers.csv', index=False)
+
+    # Category Performance
+    cat_perf = full_data.groupby('category').agg(
+        total_revenue=('amount', 'sum'),
+        average_order_value=('amount', 'mean'),
+        number_of_orders=('order_id', 'count')
+    ).reset_index()
+    # Round metrics
+    cat_perf['total_revenue'] = cat_perf['total_revenue'].round(2)
+    cat_perf['average_order_value'] = cat_perf['average_order_value'].round(2)
+    cat_perf.to_csv(PROC_DIR / 'category_performance.csv', index=False)
+
+    # Regional Analysis
+    reg_analysis = full_data.groupby('region').agg(
+        number_of_customers=('customer_id', 'nunique'),
+        number_of_orders=('order_id', 'count'),
+        total_revenue=('amount', 'sum')
+    ).reset_index()
+    reg_analysis['average_revenue_per_customer'] = (reg_analysis['total_revenue'] / reg_analysis['number_of_customers']).round(2)
+    reg_analysis['total_revenue'] = reg_analysis['total_revenue'].round(2)
+    reg_analysis.to_csv(PROC_DIR / 'regional_analysis.csv', index=False)
+
+    print("Data merging and analysis complete. Output files saved to data/processed.")
+
 if __name__ == '__main__':
-    print("Running data analysis...")
-    run_analysis()
-    print("Analysis complete. Results saved to data/processed/analysis.json")
+    analyze()

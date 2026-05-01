@@ -1,117 +1,105 @@
-import csv
-import os
-import shutil
-from datetime import datetime
+import pandas as pd
+import numpy as np
+import argparse
+from pathlib import Path
 
-def get_filepath(folder, filename):
-    """Utility to get absolute paths for our data files"""
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base_dir, 'data', folder, filename)
+# Config
+parser = argparse.ArgumentParser(description='Clean raw data files.')
+parser.add_argument('--raw-dir', type=str, default='data/raw', help='Directory containing raw CSVs')
+parser.add_argument('--proc-dir', type=str, default='data/processed', help='Directory for processed CSVs')
+args = parser.parse_args()
+
+RAW_DIR = Path(__file__).parent.parent / args.raw_dir
+PROC_DIR = Path(__file__).parent.parent / args.proc_dir
+
+def load_csv(filepath):
+    try:
+        return pd.read_csv(filepath)
+    except FileNotFoundError:
+        print(f"Error: File not found at {filepath}")
+        raise
+    except pd.errors.EmptyDataError:
+        print(f"Error: File is empty at {filepath}")
+        raise
+
+def parse_date(val):
+    if pd.isna(val):
+        return pd.NaT
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%m-%d-%Y'):
+        try: 
+            return pd.to_datetime(val, format=fmt)
+        except: 
+            pass
+    return pd.NaT
 
 def clean_customers():
-    raw_path = get_filepath('raw', 'customers.csv')
-    processed_path = get_filepath('processed', 'customers_cleaned.csv')
+    df = load_csv(RAW_DIR / 'customers.csv')
+    initial_rows = len(df)
+    initial_nulls = df.isnull().sum().to_dict()
     
-    with open(raw_path, 'r', encoding='utf-8') as f:
-        reader = csv.DictReader(f)
-        customers = list(reader)
-        
-    cleaned = []
-    seen_ids = set()
+    # Parse signup_date to datetime to keep the most recent
+    df['signup_date'] = df['signup_date'].apply(parse_date)
+    df = df.sort_values('signup_date', ascending=False)
     
-    for row in customers:
-        c_id = row['customer_id']
-        
-        # 1. Remove duplicates: If we already saw this ID, skip it
-        if c_id in seen_ids:
-            continue
-        seen_ids.add(c_id)
-        
-        # 2. Fix emails: Lowercase everything, fix double dots like '..' to '.'
-        email = row['email'].lower().replace('..', '.')
-        
-        # 3. Handle missing values: Fill empty regions with 'Unknown'
-        region = row['region'].strip() if row['region'] else 'Unknown'
-        
-        # 4. Normalize text: Ensure names are properly capitalized
-        name = row['name'].strip().title()
-        
-        cleaned.append({
-            'customer_id': c_id,
-            'name': name,
-            'email': email,
-            'signup_date': row['signup_date'],
-            'region': region
-        })
-        
-    # Save cleaned data
-    with open(processed_path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['customer_id', 'name', 'email', 'signup_date', 'region'])
-        writer.writeheader()
-        writer.writerows(cleaned)
-
-def parse_date(date_str):
-    """Helper function to parse mixed date formats into YYYY-MM-DD"""
-    if not date_str:
-        return ''
+    # 1.1 Remove duplicate rows based on customer_id
+    df = df.drop_duplicates(subset=['customer_id'], keep='first')
+    dups_removed = initial_rows - len(df)
     
-    # We generated 3 different formats in our raw data
-    formats = ('%Y-%m-%d', '%m/%d/%Y', '%d-%m-%Y')
+    # Standardize email and flag validity
+    df['email'] = df['email'].astype(str).str.lower().str.strip()
+    df['is_valid_email'] = df['email'].apply(lambda x: isinstance(x, str) and '@' in x and '.' in x and x != 'nan')
     
-    for fmt in formats:
-        try:
-            return datetime.strptime(date_str, fmt).strftime('%Y-%m-%d')
-        except ValueError:
-            pass
-            
-    return date_str # Fallback if no format matched
+    # Strip whitespace from name and region
+    df['name'] = df['name'].astype(str).str.strip()
+    df['region'] = df['region'].astype(str).str.strip()
+    
+    # Fill missing region with 'Unknown'
+    df['region'] = df['region'].replace(['', 'nan', 'None'], 'Unknown')
+    df['region'] = df['region'].fillna('Unknown')
+    
+    final_nulls = df.isnull().sum().to_dict()
+    df.to_csv(PROC_DIR / 'customers_clean.csv', index=False)
+    
+    print("--- customers.csv Cleaning Report ---")
+    print(f"Rows before: {initial_rows}, Rows after: {len(df)}")
+    print(f"Duplicate rows removed: {dups_removed}")
+    print(f"Nulls before: {initial_nulls}")
+    print(f"Nulls after: {final_nulls}\n")
 
 def clean_orders():
-    raw_path = get_filepath('raw', 'orders.csv')
-    processed_path = get_filepath('processed', 'orders_cleaned.csv')
+    df = load_csv(RAW_DIR / 'orders.csv')
+    initial_rows = len(df)
+    initial_nulls = df.isnull().sum().to_dict()
     
-    with open(raw_path, 'r', encoding='utf-8') as f:
-        reader = csv.DictReader(f)
-        orders = list(reader)
-        
-    cleaned = []
-    for row in orders:
-        # 1. Handle missing amount by setting to 0.0
-        amount = row['amount'].strip()
-        amount = float(amount) if amount else 0.0
-        
-        # 2. Parse dates to a standard YYYY-MM-DD format
-        order_date = parse_date(row['order_date'])
-        
-        # 3. Normalize status to lowercase
-        status = row['status'].strip().lower()
-        if not status:
-            status = 'unknown' # Handle missing status
-            
-        cleaned.append({
-            'order_id': row['order_id'],
-            'customer_id': row['customer_id'],
-            'product': row['product'],
-            'amount': amount,
-            'order_date': order_date,
-            'status': status
-        })
-        
-    with open(processed_path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['order_id', 'customer_id', 'product', 'amount', 'order_date', 'status'])
-        writer.writeheader()
-        writer.writerows(cleaned)
-
-def copy_products():
-    """Copy products.csv as it does not need cleaning"""
-    shutil.copy(get_filepath('raw', 'products.csv'), get_filepath('processed', 'products_cleaned.csv'))
+    # Drop rows where both customer_id and order_id are null
+    df = df.dropna(subset=['customer_id', 'order_id'], how='all')
+    
+    # Fill missing amount with the median amount grouped by product
+    df['amount'] = pd.to_numeric(df['amount'], errors='coerce')
+    df['amount'] = df['amount'].fillna(df.groupby('product')['amount'].transform('median'))
+    
+    # Parse order_date
+    df['order_date'] = df['order_date'].apply(parse_date)
+    
+    # Normalize status
+    status_map = {'done': 'completed', 'canceled': 'cancelled'}
+    df['status'] = df['status'].astype(str).str.lower().str.strip()
+    df['status'] = df['status'].replace(status_map)
+    valid_statuses = {'completed', 'pending', 'cancelled', 'refunded'}
+    df['status'] = df['status'].apply(lambda x: x if x in valid_statuses else 'unknown')
+    
+    # Add order_year_month
+    df['order_year_month'] = df['order_date'].dt.to_period('M').astype(str)
+    
+    final_nulls = df.isnull().sum().to_dict()
+    df.to_csv(PROC_DIR / 'orders_clean.csv', index=False)
+    
+    print("--- orders.csv Cleaning Report ---")
+    print(f"Rows before: {initial_rows}, Rows after: {len(df)}")
+    print(f"Nulls before: {initial_nulls}")
+    print(f"Nulls after: {final_nulls}\n")
 
 if __name__ == '__main__':
-    print("Starting data cleaning pipeline...")
+    PROC_DIR.mkdir(parents=True, exist_ok=True)
     clean_customers()
-    print("Customers cleaned.")
     clean_orders()
-    print("Orders cleaned.")
-    copy_products()
-    print("Products copied.")
-    print("Data cleaning complete. Files saved to data/processed/")

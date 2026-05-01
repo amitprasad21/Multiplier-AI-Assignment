@@ -1,52 +1,48 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-import json
-import os
+import pandas as pd
+import pathlib
 
 app = FastAPI(title="Dashboard API")
 
-# Setup CORS to allow our frontend to talk to this backend
+# Allow Frontend to communicate with Backend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # For production, you'd specify your exact frontend URL here
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-def load_analysis_data():
-    """Reads the pre-computed analysis JSON file"""
-    base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    filepath = os.path.join(base_dir, 'data', 'processed', 'analysis.json')
+DATA = pathlib.Path(__file__).parent.parent.parent / 'data' / 'processed'
+
+def load_data(filename):
+    filepath = DATA / filename
     try:
-        with open(filepath, 'r', encoding='utf-8') as f:
-            return json.load(f)
+        df = pd.read_csv(filepath)
+        # Replace NaN with None so FastAPI/JSON serialization doesn't fail
+        df = df.where(pd.notnull(df), None)
+        return df.to_dict(orient='records')
     except FileNotFoundError:
-        return {}
+        raise HTTPException(status_code=404, detail=f'Data not found for {filename}')
 
 @app.get("/health")
 def health_check():
     """Simple endpoint to verify the API is running"""
-    return {"status": "ok", "message": "Backend API is running!"}
+    return {"status": "ok"}
 
 @app.get("/api/revenue")
 def get_revenue():
-    """Returns monthly revenue data"""
-    data = load_analysis_data()
-    return {"monthly_revenue": data.get("monthly_revenue", {})}
+    return load_data('monthly_revenue.csv')
 
 @app.get("/api/top-customers")
 def get_top_customers():
-    """Returns top 5 customers data"""
-    data = load_analysis_data()
-    return {"top_customers": data.get("top_customers", [])}
+    return load_data('top_customers.csv')
 
-@app.get("/api/summary")
-def get_summary():
-    """Returns additional metrics for the dashboard"""
-    data = load_analysis_data()
-    return {
-        "category_performance": data.get("category_performance", {}),
-        "regional_analysis": data.get("regional_analysis", {}),
-        "churned_customers_count": data.get("churned_customers_count", 0)
-    }
+@app.get("/api/categories")
+def get_categories():
+    return load_data('category_performance.csv')
+
+@app.get("/api/regions")
+def get_regions():
+    return load_data('regional_analysis.csv')

@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Analytics Dashboard</title>
     <link rel="stylesheet" href="styles.css">
-    <!-- Chart.js via CDN for simple integration -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
@@ -16,36 +15,52 @@
         </header>
 
         <main>
-            <!-- Top Summary Cards -->
-            <section class="summary-cards">
-                <div class="card">
-                    <h3>At Risk (Churned Customers)</h3>
-                    <p id="churn-count">--</p>
-                </div>
+            <!-- Region Summary Cards -->
+            <section class="summary-cards" id="region-cards-container">
+                <!-- Cards injected by JS -->
             </section>
 
-            <!-- Revenue Chart Section -->
-            <section class="chart-section card">
-                <h2>Monthly Revenue</h2>
-                <div class="chart-container">
-                    <canvas id="revenueChart"></canvas>
-                </div>
-            </section>
+            <!-- Top Row: Charts -->
+            <div class="charts-row">
+                <!-- Revenue Chart Section -->
+                <section class="chart-section card">
+                    <div class="card-header">
+                        <h2>Monthly Revenue</h2>
+                        <input type="month" id="filter-start" placeholder="Start Month">
+                        <input type="month" id="filter-end" placeholder="End Month">
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="revenueChart"></canvas>
+                    </div>
+                </section>
+
+                <!-- Category Breakdown Section -->
+                <section class="chart-section card">
+                    <h2>Category Breakdown</h2>
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </section>
+            </div>
 
             <!-- Top Customers Table Section -->
             <section class="table-section card">
-                <h2>Top 5 Customers</h2>
+                <div class="card-header">
+                    <h2>Top 10 Customers</h2>
+                    <input type="text" id="search-customer" placeholder="Search by name or ID...">
+                </div>
                 <div class="table-responsive">
                     <table>
                         <thead>
                             <tr>
-                                <th>Customer ID</th>
                                 <th>Name</th>
-                                <th>Total Spent</th>
+                                <th>Region</th>
+                                <th>Total Spend</th>
+                                <th>Status</th>
                             </tr>
                         </thead>
                         <tbody id="customers-table-body">
-                            <!-- Rows injected by JavaScript -->
+                            <tr><td colspan="4">Loading data...</td></tr>
                         </tbody>
                     </table>
                 </div>
